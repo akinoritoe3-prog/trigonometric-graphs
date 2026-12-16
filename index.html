@@ -1,1 +1,935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三角関数グラフ描画シミュレーター</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            overscroll-behavior: none;
+        }
+        .font-mono-math {
+            font-family: 'JetBrains Mono', 'Inter', monospace;
+        }
+        /* カスタムレンジスライダーのスタイル */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: #e2e8f0;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            background-color: #2563eb;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            transition: transform 0.1s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background-color: #1d4ed8;
+        }
+        input[type="range"]:focus {
+            outline: none;
+        }
+        /* キャンバス上のカーソル */
+        #graphCanvas {
+            cursor: crosshair;
+            touch-action: none;
+        }
+        #graphCanvas.grabbing {
+            cursor: grabbing;
+        }
+        /* スクロールバーの微調整 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f8fafc;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen w-screen overflow-hidden flex">
 
+    <!-- 左側：全操作を集約したコントロールパネル（1画面100vhに収まるレイアウト） -->
+    <aside class="w-[360px] shrink-0 bg-white border-r border-slate-200 h-full flex flex-col justify-between overflow-hidden select-none">
+
+        <!-- 上部〜中央：操作項目群 -->
+        <div class="p-4 space-y-3 flex-1 overflow-y-auto flex flex-col justify-between">
+
+            <!-- タイトル -->
+            <div class="flex items-center gap-2 pb-2 border-b border-slate-100">
+                <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <i data-lucide="activity" class="w-4 h-4"></i>
+                </div>
+                <h1 class="text-sm font-bold text-slate-800 tracking-tight">三角関数グラフシミュレーター</h1>
+            </div>
+
+            <!-- 1. 弧度法 / 度数法の選択（デフォルト：弧度法） -->
+            <div>
+                <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">1. 角度の単位</div>
+                <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="角度単位の選択">
+                    <button id="btn-rad" type="button" class="py-1.5 px-2.5 text-xs font-semibold rounded-lg transition-all duration-150 bg-white text-blue-600 shadow-xs">
+                        弧度法 (rad)
+                    </button>
+                    <button id="btn-deg" type="button" class="py-1.5 px-2.5 text-xs font-semibold rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-900">
+                        度数法 (deg)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 関数の選択 (sin, cos, tan) + 数式表記 -->
+            <div class="pt-2 border-t border-slate-100">
+                <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">2. 関数と数式</div>
+
+                <div class="grid grid-cols-3 gap-1.5 mb-2">
+                    <button type="button" data-func="sin" class="func-btn py-1.5 px-2 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-blue-50 border-blue-500 text-blue-700 shadow-xs">
+                        <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                        sin
+                    </button>
+                    <button type="button" data-func="cos" class="func-btn py-1.5 px-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        cos
+                    </button>
+                    <button type="button" data-func="tan" class="func-btn py-1.5 px-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                        tan
+                    </button>
+                </div>
+
+                <!-- 選択関数に応じた数式ボックスと基準グラフ凡例 -->
+                <div class="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 shadow-xs">
+                    <div id="formula-template" class="font-mono-math text-xs font-medium text-blue-300 tracking-tight">
+                        y = r sin a(x - b)
+                    </div>
+                    <div id="formula-live" class="font-mono-math text-lg font-bold text-white mt-1 truncate">
+                        y = 1 sin 1(x - 0)
+                    </div>
+                    <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-800 text-[11px] font-mono-math text-slate-400">
+                        <span id="base-legend" class="flex items-center gap-1.5">
+                            <span class="inline-block w-4 border-t-2 border-dashed border-slate-400"></span>
+                            <span>y = sin x</span>
+                        </span>
+                        <span id="period-readout">周期 T = 2π</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 振幅スライダー r（0.5刻み） -->
+            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <div class="flex justify-between items-center mb-1">
+                    <label for="slider-r" class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <span class="bg-blue-100 text-blue-700 font-mono-math px-1.5 py-0.5 rounded text-xs">r</span>
+                        <span>振幅</span>
+                    </label>
+                    <span id="val-r" class="font-mono-math text-xs font-bold text-blue-600 bg-white px-2 py-0.5 rounded border border-slate-200">1.0</span>
+                </div>
+                <input type="range" id="slider-r" min="-5" max="5" step="0.5" value="1" class="w-full">
+                <div class="flex justify-between text-[10px] text-slate-400 font-mono-math mt-0.5">
+                    <span>-5.0</span>
+                    <span>0</span>
+                    <span>+5.0</span>
+                </div>
+            </div>
+
+            <!-- 4. 周期係数スライダー a（0.5刻み） -->
+            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <div class="flex justify-between items-center mb-1">
+                    <label for="slider-a" class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <span class="bg-indigo-100 text-indigo-700 font-mono-math px-1.5 py-0.5 rounded text-xs">a</span>
+                        <span>周期の係数</span>
+                    </label>
+                    <span id="val-a" class="font-mono-math text-xs font-bold text-indigo-600 bg-white px-2 py-0.5 rounded border border-slate-200">1.0</span>
+                </div>
+                <input type="range" id="slider-a" min="-4" max="4" step="0.5" value="1" class="w-full">
+                <div class="flex justify-between text-[10px] text-slate-400 font-mono-math mt-0.5">
+                    <span>-4.0</span>
+                    <span>0</span>
+                    <span>+4.0</span>
+                </div>
+            </div>
+
+            <!-- 5. 平行移動スライダー b（x軸方向のみ） -->
+            <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <div class="flex justify-between items-center mb-1">
+                    <label for="slider-b" class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <span class="bg-amber-100 text-amber-700 font-mono-math px-1.5 py-0.5 rounded text-xs">b</span>
+                        <span>平行移動</span>
+                    </label>
+                    <span id="val-b" class="font-mono-math text-xs font-bold text-amber-600 bg-white px-2 py-0.5 rounded border border-slate-200">0</span>
+                </div>
+                <!-- 内部値は度数法(-360〜360, step 15)で管理 -->
+                <input type="range" id="slider-b" min="-360" max="360" step="15" value="0" class="w-full">
+                <div id="b-ticks" class="flex justify-between text-[10px] text-slate-400 font-mono-math mt-0.5">
+                    <span>-2π</span>
+                    <span>0</span>
+                    <span>+2π</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 6. 左パネル下部のリセットボタン -->
+        <div class="p-3 bg-slate-50 border-t border-slate-200 shrink-0">
+            <button id="btn-reset" type="button" class="w-full py-2 px-3 bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-slate-500"></i>
+                <span>リセット (r=1, a=1, b=0 / 表示初期化)</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- 右側：グラフ用紙キャンバスエリア -->
+    <main id="canvas-container" class="flex-1 h-full relative bg-white overflow-hidden">
+        <canvas id="graphCanvas" class="w-full h-full block"></canvas>
+
+        <!-- キャンバス右下：ズーム・表示位置リセットボタン -->
+        <div class="absolute bottom-4 right-4 flex items-center gap-1 bg-white/90 backdrop-blur-xs border border-slate-200 rounded-xl p-1 shadow-sm select-none">
+            <button id="btn-zoom-in" type="button" title="拡大" class="p-2 hover:bg-slate-100 active:bg-slate-200 rounded-lg text-slate-600 transition-colors">
+                <i data-lucide="zoom-in" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-zoom-out" type="button" title="縮小" class="p-2 hover:bg-slate-100 active:bg-slate-200 rounded-lg text-slate-600 transition-colors">
+                <i data-lucide="zoom-out" class="w-4 h-4"></i>
+            </button>
+            <div class="w-px h-4 bg-slate-200 mx-0.5"></div>
+            <button id="btn-view-reset" type="button" title="表示位置と倍率をリセット" class="px-2.5 py-1.5 hover:bg-slate-100 active:bg-slate-200 rounded-lg text-[11px] font-bold text-slate-600 transition-colors">
+                標準表示
+            </button>
+        </div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        /**
+         * アプリケーション状態（デフォルトは弧度法、y軸平行移動なし）
+         */
+        const state = {
+            angleMode: 'rad', // 'rad' (デフォルト) | 'deg'
+            primaryFunc: 'sin', // 'sin' | 'cos' | 'tan'
+            params: {
+                r: 1.0,     // 振幅
+                a: 1.0,     // 周期係数
+                b_deg: 0    // 平行移動（内部は度数法基準で保持し、弧度法・度数法へ変換）
+            },
+            view: {
+                offsetX: 0,
+                offsetY: 0,
+                scaleX: 1.0,
+                scaleY: 1.0
+            },
+            pointer: {
+                isDragging: false,
+                lastX: 0,
+                lastY: 0,
+                hoverX: null,
+                hoverY: null,
+                isInside: false
+            }
+        };
+
+        // DOM要素参照
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+
+        const btnRad = document.getElementById('btn-rad');
+        const btnDeg = document.getElementById('btn-deg');
+        const funcBtns = document.querySelectorAll('.func-btn');
+
+        const formulaTemplateEl = document.getElementById('formula-template');
+        const formulaLiveEl = document.getElementById('formula-live');
+        const baseLegendEl = document.getElementById('base-legend');
+        const periodReadoutEl = document.getElementById('period-readout');
+
+        const sliderR = document.getElementById('slider-r');
+        const sliderA = document.getElementById('slider-a');
+        const sliderB = document.getElementById('slider-b');
+
+        const valR = document.getElementById('val-r');
+        const valA = document.getElementById('val-a');
+        const valB = document.getElementById('val-b');
+        const bTicks = document.getElementById('b-ticks');
+        const btnReset = document.getElementById('btn-reset');
+        const btnZoomIn = document.getElementById('btn-zoom-in');
+        const btnZoomOut = document.getElementById('btn-zoom-out');
+        const btnViewReset = document.getElementById('btn-view-reset');
+
+        /**
+         * 最大公約数（既約分数変換用）
+         */
+        function gcd(a, b) {
+            a = Math.abs(Math.round(a));
+            b = Math.abs(Math.round(b));
+            while (b !== 0) {
+                const t = b;
+                b = a % b;
+                a = t;
+            }
+            return a;
+        }
+
+        /**
+         * 度数法(deg)をπの既約分数文字列に変換（例: 90 -> "π/2", -45 -> "-π/4", 360 -> "2π"）
+         */
+        function formatRadFraction(deg) {
+            if (Math.abs(deg) < 1e-6) return '0';
+            const sign = deg < 0 ? '-' : '';
+            const absDeg = Math.round(Math.abs(deg));
+            const divisor = gcd(absDeg, 180);
+            const num = absDeg / divisor;
+            const den = 180 / divisor;
+
+            const numStr = num === 1 ? 'π' : `${num}π`;
+            if (den === 1) return `${sign}${numStr}`;
+            return `${sign}${numStr}/${den}`;
+        }
+
+        /**
+         * 現在の単位モードに応じた角度表記を返す
+         */
+        function formatAngleValue(deg) {
+            if (state.angleMode === 'deg') {
+                return `${deg}°`;
+            }
+            return formatRadFraction(deg);
+        }
+
+        /**
+         * 周期のフォーマット
+         */
+        function formatPeriod(func, a) {
+            const absA = Math.abs(a);
+            if (absA < 1e-6) return '∞';
+
+            const baseDeg = func === 'tan' ? 180 : 360;
+            const periodDeg = baseDeg / absA;
+
+            if (state.angleMode === 'deg') {
+                return Number.isInteger(periodDeg) ? `${periodDeg}°` : `${periodDeg.toFixed(1)}°`;
+            }
+
+            const basePi = func === 'tan' ? 1 : 2;
+            const piCoeff = basePi / absA;
+            for (let den = 1; den <= 20; den++) {
+                const num = piCoeff * den;
+                if (Math.abs(num - Math.round(num)) < 1e-6) {
+                    const n = Math.round(num);
+                    if (den === 1) return n === 1 ? 'π' : `${n}π`;
+                    return n === 1 ? `π/${den}` : `${n}π/${den}`;
+                }
+            }
+            return `${piCoeff.toFixed(2)}π`;
+        }
+
+        /**
+         * 左パネルの表示（数式・スライダー数値・目盛りラベル）を更新
+         */
+        function updateUI() {
+            const { r, a, b_deg } = state.params;
+            const func = state.primaryFunc;
+
+            // 数式テンプレート表記
+            formulaTemplateEl.textContent = `y = r ${func} a(x - b)`;
+
+            // 現在のパラメータを代入したライブ数式
+            const rStr = r.toFixed(1).replace(/\.0$/, '');
+            const aStr = a.toFixed(1).replace(/\.0$/, '');
+            const bAbsFormatted = formatAngleValue(Math.abs(b_deg));
+            const xMinusB = b_deg === 0
+                ? 'x'
+                : (b_deg > 0 ? `(x - ${bAbsFormatted})` : `(x + ${bAbsFormatted})`);
+
+            formulaLiveEl.textContent = `y = ${rStr} ${func} ${aStr}${xMinusB}`;
+            baseLegendEl.innerHTML = `<span class="inline-block w-4 border-t-2 border-dashed border-slate-400"></span><span>y = ${func} x</span>`;
+            periodReadoutEl.textContent = `周期 T = ${formatPeriod(func, a)}`;
+
+            // スライダー数値表示
+            valR.textContent = r.toFixed(1);
+            valA.textContent = a.toFixed(1);
+
+            if (state.angleMode === 'rad') {
+                valB.textContent = formatRadFraction(b_deg);
+                bTicks.innerHTML = '<span>-2π</span><span>0</span><span>+2π</span>';
+            } else {
+                valB.textContent = `${b_deg}°`;
+                bTicks.innerHTML = '<span>-360°</span><span>0°</span><span>+360°</span>';
+            }
+        }
+
+        /**
+         * 座標変換ヘルパー（内部基準は度数法degXと数学座標mathY）
+         */
+        function getBaseMetrics() {
+            const dpr = window.devicePixelRatio || 1;
+            const width = canvas.width / dpr;
+            const height = canvas.height / dpr;
+            const basePxPerDeg = (width / 760) * state.view.scaleX;
+            const basePxPerUnitY = (height / 6.5) * state.view.scaleY;
+            const originX = width / 2 + state.view.offsetX;
+            const originY = height / 2 + state.view.offsetY;
+            return { width, height, basePxPerDeg, basePxPerUnitY, originX, originY };
+        }
+
+        function mathToScreen(degX, mathY) {
+            const { basePxPerDeg, basePxPerUnitY, originX, originY } = getBaseMetrics();
+            return {
+                x: originX + degX * basePxPerDeg,
+                y: originY - mathY * basePxPerUnitY
+            };
+        }
+
+        function screenToMath(screenX, screenY) {
+            const { basePxPerDeg, basePxPerUnitY, originX, originY } = getBaseMetrics();
+            return {
+                degX: (screenX - originX) / basePxPerDeg,
+                mathY: (originY - screenY) / basePxPerUnitY
+            };
+        }
+
+        /**
+         * 画面拡大率に応じた最適な目盛り間隔（度数法基準）を選択
+         */
+        function chooseAngleGridSteps(pxPerDeg) {
+            const candidates = state.angleMode === 'rad'
+                ? [
+                    { major: 15, minor: 5 },
+                    { major: 30, minor: 15 },
+                    { major: 45, minor: 15 },
+                    { major: 90, minor: 30 },
+                    { major: 180, minor: 45 },
+                    { major: 360, minor: 90 },
+                    { major: 720, minor: 180 }
+                ]
+                : [
+                    { major: 15, minor: 5 },
+                    { major: 30, minor: 10 },
+                    { major: 45, minor: 15 },
+                    { major: 90, minor: 30 },
+                    { major: 180, minor: 45 },
+                    { major: 360, minor: 90 },
+                    { major: 720, minor: 180 }
+                ];
+
+            for (const c of candidates) {
+                if (c.major * pxPerDeg >= 58) {
+                    return c;
+                }
+            }
+            return { major: 1440, minor: 360 };
+        }
+
+        /**
+         * Y軸の最適な目盛り間隔を選択
+         */
+        function chooseYGridSteps(pxPerUnitY) {
+            const candidates = [
+                { major: 0.25, minor: 0.05 },
+                { major: 0.5, minor: 0.1 },
+                { major: 1, minor: 0.25 },
+                { major: 2, minor: 0.5 },
+                { major: 5, minor: 1 }
+            ];
+            for (const c of candidates) {
+                if (c.major * pxPerUnitY >= 45) {
+                    return c;
+                }
+            }
+            return { major: 10, minor: 2 };
+        }
+
+        /**
+         * メイン描画処理
+         */
+        function draw() {
+            const dpr = window.devicePixelRatio || 1;
+            const { width, height, basePxPerDeg, basePxPerUnitY, originX, originY } = getBaseMetrics();
+
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            ctx.clearRect(0, 0, width, height);
+
+            // 背景
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+
+            const topLeft = screenToMath(0, 0);
+            const bottomRight = screenToMath(width, height);
+
+            const xSteps = chooseAngleGridSteps(basePxPerDeg);
+            const ySteps = chooseYGridSteps(basePxPerUnitY);
+
+            // 1. 補助グリッド線（細線）
+            ctx.strokeStyle = '#f1f5f9';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+
+            const firstMinorX = Math.floor(topLeft.degX / xSteps.minor) * xSteps.minor;
+            for (let gx = firstMinorX; gx <= bottomRight.degX; gx += xSteps.minor) {
+                const sx = mathToScreen(gx, 0).x;
+                ctx.moveTo(sx, 0);
+                ctx.lineTo(sx, height);
+            }
+
+            const firstMinorY = Math.floor(bottomRight.mathY / ySteps.minor) * ySteps.minor;
+            for (let gy = firstMinorY; gy <= topLeft.mathY; gy += ySteps.minor) {
+                const sy = mathToScreen(0, gy).y;
+                ctx.moveTo(0, sy);
+                ctx.lineTo(width, sy);
+            }
+            ctx.stroke();
+
+            // 2. 主グリッド線
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+
+            const firstMajorX = Math.floor(topLeft.degX / xSteps.major) * xSteps.major;
+            for (let gx = firstMajorX; gx <= bottomRight.degX; gx += xSteps.major) {
+                const sx = mathToScreen(gx, 0).x;
+                ctx.moveTo(sx, 0);
+                ctx.lineTo(sx, height);
+            }
+
+            const firstMajorY = Math.floor(bottomRight.mathY / ySteps.major) * ySteps.major;
+            for (let gy = firstMajorY; gy <= topLeft.mathY; gy += ySteps.major) {
+                const sy = mathToScreen(0, gy).y;
+                ctx.moveTo(0, sy);
+                ctx.lineTo(width, sy);
+            }
+            ctx.stroke();
+
+            // 3. 座標軸（x軸・y軸）
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            if (originY >= 0 && originY <= height) {
+                ctx.moveTo(0, originY);
+                ctx.lineTo(width, originY);
+            }
+            if (originX >= 0 && originX <= width) {
+                ctx.moveTo(originX, 0);
+                ctx.lineTo(originX, height);
+            }
+            ctx.stroke();
+
+            // 4. 目盛りラベル（弧度法 / 度数法に対応）
+            ctx.font = '500 11px "JetBrains Mono", "Inter", sans-serif';
+            ctx.fillStyle = '#475569';
+
+            // X軸ラベル
+            const labelY = Math.min(Math.max(originY + 16, 16), height - 8);
+            ctx.textAlign = 'center';
+            for (let gx = firstMajorX; gx <= bottomRight.degX; gx += xSteps.major) {
+                if (Math.abs(gx) < 1e-6) continue;
+                const sx = mathToScreen(gx, 0).x;
+                if (sx < 20 || sx > width - 20) continue;
+
+                const labelText = state.angleMode === 'rad'
+                    ? formatRadFraction(gx)
+                    : `${gx}°`;
+                ctx.fillText(labelText, sx, labelY);
+            }
+
+            // Y軸ラベル
+            const labelX = Math.min(Math.max(originX - 8, 32), width - 8);
+            ctx.textAlign = originX < 40 ? 'left' : 'right';
+            const actualLabelX = originX < 40 ? Math.max(originX + 8, 8) : labelX;
+
+            for (let gy = firstMajorY; gy <= topLeft.mathY; gy += ySteps.major) {
+                if (Math.abs(gy) < 1e-6) continue;
+                const sy = mathToScreen(0, gy).y;
+                if (sy < 14 || sy > height - 14) continue;
+
+                const yLabel = Number.isInteger(gy) ? gy.toString() : gy.toFixed(2).replace(/\.?0+$/, '');
+                ctx.fillText(yLabel, actualLabelX, sy + 4);
+            }
+
+            // 原点 "O" と軸名 "x", "y"
+            if (originX >= 8 && originX <= width - 8 && originY >= 8 && originY <= height - 8) {
+                ctx.textAlign = 'right';
+                ctx.fillText('O', originX - 6, originY + 15);
+            }
+            ctx.font = 'italic 700 13px "JetBrains Mono", serif';
+            ctx.fillStyle = '#334155';
+            if (originY >= 12 && originY <= height - 12) {
+                ctx.textAlign = 'right';
+                ctx.fillText('x', width - 10, originY - 8);
+            }
+            if (originX >= 12 && originX <= width - 12) {
+                ctx.textAlign = 'left';
+                ctx.fillText('y', originX + 8, 16);
+            }
+
+            // 5. 関数の描画（変形前の基本グラフを点線で背面に描画 + 変形後のグラフを実線で描画）
+            const colors = {
+                sin: '#2563eb',
+                cos: '#10b981',
+                tan: '#f43f5e'
+            };
+            const baseColors = {
+                sin: 'rgba(37, 99, 235, 0.35)',
+                cos: 'rgba(16, 185, 129, 0.35)',
+                tan: 'rgba(244, 63, 94, 0.35)'
+            };
+
+            const { r, a, b_deg } = state.params;
+
+            // tanの場合は漸近線も薄い破線で表示
+            if (state.primaryFunc === 'tan' && Math.abs(a) > 1e-6) {
+                drawTanAsymptotes(a, b_deg, width, height, topLeft.degX, bottomRight.degX);
+            }
+
+            // 1. もとの関数（y = sin x, y = cos x, y = tan x）を点線で常に背面に描画
+            plotCurve(state.primaryFunc, 1.0, 1.0, 0, baseColors[state.primaryFunc], 2.0, [5, 5]);
+
+            // 2. パラメータ適用後の関数（y = r f(a(x - b))）を太い実線で描画
+            plotCurve(state.primaryFunc, r, a, b_deg, colors[state.primaryFunc], 3.0, []);
+
+            // 6. マウスホバー時の座標表示
+            if (state.pointer.isInside && !state.pointer.isDragging && state.pointer.hoverX !== null) {
+                const { degX } = screenToMath(state.pointer.hoverX, state.pointer.hoverY);
+                const radArg = a * ((degX - b_deg) * Math.PI / 180);
+                const calcY = evalTrig(state.primaryFunc, r, radArg);
+                const pt = mathToScreen(degX, calcY);
+
+                ctx.save();
+                ctx.strokeStyle = 'rgba(37, 99, 235, 0.3)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(pt.x, 0);
+                ctx.lineTo(pt.x, height);
+                ctx.stroke();
+
+                if (Math.abs(calcY) < 80 && pt.y >= 0 && pt.y <= height) {
+                    ctx.fillStyle = colors[state.primaryFunc];
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                const xStr = state.angleMode === 'deg'
+                    ? `${degX.toFixed(1)}°`
+                    : `${(degX * Math.PI / 180).toFixed(2)} rad (${formatRadFraction(Math.round(degX / 15) * 15)})`;
+                const yStr = Math.abs(calcY) > 100 ? '±∞' : calcY.toFixed(2);
+                const infoText = `x: ${xStr}   y: ${yStr}`;
+
+                ctx.save();
+                ctx.font = '500 11px "JetBrains Mono", "Inter", sans-serif';
+                const boxW = ctx.measureText(infoText).width + 18;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+                ctx.beginPath();
+                ctx.roundRect(12, 12, boxW, 24, 8);
+                ctx.fill();
+                ctx.fillStyle = '#f8fafc';
+                ctx.textAlign = 'left';
+                ctx.fillText(infoText, 21, 28);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function drawTanAsymptotes(a, b_deg, width, height, minDeg, maxDeg) {
+            const step = 180 / Math.abs(a);
+            const firstOffset = 90 / a;
+            const kMin = Math.floor((minDeg - b_deg - firstOffset) / step) - 1;
+            const kMax = Math.ceil((maxDeg - b_deg - firstOffset) / step) + 1;
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+
+            for (let k = kMin; k <= kMax; k++) {
+                const asymDeg = b_deg + firstOffset + k * step;
+                const sx = mathToScreen(asymDeg, 0).x;
+                if (sx >= 0 && sx <= width) {
+                    ctx.beginPath();
+                    ctx.moveTo(sx, 0);
+                    ctx.lineTo(sx, height);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function evalTrig(funcType, r, radArg) {
+            if (funcType === 'sin') return r * Math.sin(radArg);
+            if (funcType === 'cos') return r * Math.cos(radArg);
+            return r * Math.tan(radArg);
+        }
+
+        function plotCurve(funcType, r, a, b_deg, color, lineWidth, lineDash = []) {
+            const dpr = window.devicePixelRatio || 1;
+            const width = canvas.width / dpr;
+            const height = canvas.height / dpr;
+
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.setLineDash(lineDash);
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+
+            let isDrawing = false;
+            let prevSy = null;
+
+            for (let sx = 0; sx <= width; sx += 1.5) {
+                const { degX } = screenToMath(sx, 0);
+                const radArg = a * ((degX - b_deg) * Math.PI / 180);
+
+                if (funcType === 'tan' && Math.abs(Math.cos(radArg)) < 0.015) {
+                    isDrawing = false;
+                    prevSy = null;
+                    continue;
+                }
+
+                const y = evalTrig(funcType, r, radArg);
+                const sy = mathToScreen(degX, y).y;
+
+                if (funcType === 'tan' && prevSy !== null && Math.abs(sy - prevSy) > height * 0.8) {
+                    isDrawing = false;
+                }
+
+                if (sy < -height || sy > height * 2) {
+                    isDrawing = false;
+                    prevSy = sy;
+                    continue;
+                }
+
+                if (!isDrawing) {
+                    ctx.moveTo(sx, sy);
+                    isDrawing = true;
+                } else {
+                    ctx.lineTo(sx, sy);
+                }
+                prevSy = sy;
+            }
+
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+            draw();
+        }
+
+        // 角度単位切替イベント
+        const activeUnitClass = 'py-1.5 px-2.5 text-xs font-semibold rounded-lg transition-all duration-150 bg-white text-blue-600 shadow-xs';
+        const inactiveUnitClass = 'py-1.5 px-2.5 text-xs font-semibold rounded-lg transition-all duration-150 text-slate-600 hover:text-slate-900';
+
+        btnRad.addEventListener('click', () => {
+            if (state.angleMode === 'rad') return;
+            state.angleMode = 'rad';
+            btnRad.className = activeUnitClass;
+            btnDeg.className = inactiveUnitClass;
+            updateUI();
+            draw();
+        });
+
+        btnDeg.addEventListener('click', () => {
+            if (state.angleMode === 'deg') return;
+            state.angleMode = 'deg';
+            btnDeg.className = activeUnitClass;
+            btnRad.className = inactiveUnitClass;
+            updateUI();
+            draw();
+        });
+
+        // 関数選択イベント
+        const activeFuncClasses = {
+            sin: 'bg-blue-50 border-blue-500 text-blue-700 shadow-xs',
+            cos: 'bg-emerald-50 border-emerald-500 text-emerald-700 shadow-xs',
+            tan: 'bg-rose-50 border-rose-500 text-rose-700 shadow-xs'
+        };
+        const inactiveFuncClass = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+
+        funcBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const f = btn.dataset.func;
+                state.primaryFunc = f;
+
+                funcBtns.forEach(b => {
+                    const bf = b.dataset.func;
+                    b.className = `func-btn py-1.5 px-2 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${bf === f ? activeFuncClasses[bf] : inactiveFuncClass}`;
+                });
+
+                updateUI();
+                draw();
+            });
+        });
+
+        // スライダーイベント
+        sliderR.addEventListener('input', (e) => {
+            state.params.r = parseFloat(e.target.value);
+            updateUI();
+            draw();
+        });
+
+        sliderA.addEventListener('input', (e) => {
+            state.params.a = parseFloat(e.target.value);
+            updateUI();
+            draw();
+        });
+
+        sliderB.addEventListener('input', (e) => {
+            state.params.b_deg = parseInt(e.target.value, 10);
+            updateUI();
+            draw();
+        });
+
+        // リセット・ズーム制御
+        function resetView() {
+            state.view = {
+                offsetX: 0,
+                offsetY: 0,
+                scaleX: 1.0,
+                scaleY: 1.0
+            };
+        }
+
+        btnReset.addEventListener('click', () => {
+            state.params = { r: 1.0, a: 1.0, b_deg: 0 };
+            sliderR.value = 1.0;
+            sliderA.value = 1.0;
+            sliderB.value = 0;
+            resetView();
+            updateUI();
+            draw();
+        });
+
+        function zoomBy(factor) {
+            state.view.scaleX = Math.min(Math.max(state.view.scaleX * factor, 0.25), 8);
+            state.view.scaleY = Math.min(Math.max(state.view.scaleY * factor, 0.25), 8);
+            draw();
+        }
+
+        btnZoomIn.addEventListener('click', () => zoomBy(1.25));
+        btnZoomOut.addEventListener('click', () => zoomBy(1 / 1.25));
+        btnViewReset.addEventListener('click', () => {
+            resetView();
+            draw();
+        });
+
+        // キャンバス操作：ドラッグパン、ホイールズーム、ホバー座標表示
+        canvas.addEventListener('mousedown', (e) => {
+            state.pointer.isDragging = true;
+            state.pointer.lastX = e.clientX;
+            state.pointer.lastY = e.clientY;
+            canvas.classList.add('grabbing');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            state.pointer.hoverX = e.clientX - rect.left;
+            state.pointer.hoverY = e.clientY - rect.top;
+
+            if (state.pointer.isDragging) {
+                const dx = e.clientX - state.pointer.lastX;
+                const dy = e.clientY - state.pointer.lastY;
+                state.view.offsetX += dx;
+                state.view.offsetY += dy;
+                state.pointer.lastX = e.clientX;
+                state.pointer.lastY = e.clientY;
+            }
+            if (state.pointer.isInside || state.pointer.isDragging) {
+                draw();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (state.pointer.isDragging) {
+                state.pointer.isDragging = false;
+                canvas.classList.remove('grabbing');
+                draw();
+            }
+        });
+
+        canvas.addEventListener('mouseenter', () => {
+            state.pointer.isInside = true;
+            draw();
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            state.pointer.isInside = false;
+            draw();
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+            zoomBy(factor);
+        }, { passive: false });
+
+        // タッチ操作対応
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                state.pointer.isDragging = true;
+                state.pointer.lastX = e.touches[0].clientX;
+                state.pointer.lastY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (state.pointer.isDragging && e.touches.length === 1) {
+                const dx = e.touches[0].clientX - state.pointer.lastX;
+                const dy = e.touches[0].clientY - state.pointer.lastY;
+                state.view.offsetX += dx;
+                state.view.offsetY += dy;
+                state.pointer.lastX = e.touches[0].clientX;
+                state.pointer.lastY = e.touches[0].clientY;
+                draw();
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            state.pointer.isDragging = false;
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // 初期化実行
+        window.onload = function () {
+            updateUI();
+            resizeCanvas();
+        };
+    </script>
+</body>
+</html>
